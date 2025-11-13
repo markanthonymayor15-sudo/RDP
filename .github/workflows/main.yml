@@ -1,0 +1,44 @@
+name: RDP via Tailscale (Windows)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 120  # keep alive for 2 hours
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Tailscale
+        run: |
+          Write-Host "Installing Tailscale..."
+          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup.exe" -OutFile "tailscale-setup.exe"
+          Start-Process -Wait -FilePath ".\tailscale-setup.exe" -ArgumentList "/S"
+          Write-Host "Tailscale installed."
+
+      - name: Start Tailscale
+        env:
+          TAILSCALE_AUTHKEY: ${{ secrets.TAILSCALE_AUTHKEY }}
+        run: |
+          & "C:\Program Files\Tailscale\tailscale.exe" up --authkey $env:TAILSCALE_AUTHKEY --hostname github-runner
+          & "C:\Program Files\Tailscale\tailscale.exe" ip -4
+
+      - name: Enable Remote Desktop
+        run: |
+          Write-Host "Enabling RDP..."
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          net start termservice
+          Write-Host "RDP enabled."
+
+      - name: Display Tailscale IP
+        run: |
+          & "C:\Program Files\Tailscale\tailscale.exe" ip -4
+
+      - name: Keep alive
+        run: |
+          Write-Host "The runner is now accessible over Tailscale RDP."
+          Write-Host "Press Ctrl+C to end the session."
+          while ($true) { Start-Sleep -Seconds 60 }
